@@ -24,6 +24,36 @@ interface NoteItem {
   updated_at: string;
 }
 
+interface CalendarEvent {
+  id: number;
+  title: string;
+  start_time: string;
+  end_time?: string;
+  all_day?: number;
+  owner_id?: string;
+  color?: string;
+  feed_id?: string;
+}
+
+interface TaskItem {
+  id: number;
+  owner_id: number;
+  title: string;
+  routine: string;
+  completed: number;
+  streak: number;
+  mode: string;
+}
+
+interface TaskOwner {
+  id: number;
+  name: string;
+  color: string;
+  avatar: string;
+  tasks: TaskItem[];
+  total: number;
+  completed: number;
+}
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -34,12 +64,12 @@ export default function App() {
   });
   const [clockTime, setClockTime] = useState<string>('');
   const [clockDate, setClockDate] = useState<string>('');
-  
+
   const [photos, setPhotos] = useState<ImmichPhoto[]>([]);
   const [photoIndex, setPhotoIndex] = useState<number>(0);
   const [isDimmed, setIsDimmed] = useState<boolean>(false);
   const [manualWake, setManualWake] = useState<boolean>(false);
-  
+
   const [settings, setSettings] = useState<Record<string, string>>({
     house_name: 'The Joseph House',
     dimming_start: '21:00',
@@ -54,9 +84,106 @@ export default function App() {
   const [adminError, setAdminError] = useState<string>('');
   const [savingSettings, setSavingSettings] = useState<boolean>(false);
 
+  // Navigation & Modals state
+  const [activeView, setActiveView] = useState<'home' | 'calendar' | 'tasks' | 'notes'>('home');
+  const [calendarView, setCalendarView] = useState<'day' | 'week' | 'month'>('month');
+  const [cursorDate, setCursorDate] = useState<Date>(new Date());
+  const [isAddEventOpen, setIsAddEventOpen] = useState<boolean>(false);
+  const [timerModalOpen, setTimerModalOpen] = useState<boolean>(false);
+
+  // Timer state
+  const [timerSeconds, setTimerSeconds] = useState<number>(300);
+  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+
+  // Live Data states
+  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
+  const [tasksBoard, setTasksBoard] = useState<{ owners: TaskOwner[] }>({ owners: [] });
+
+  // Form states
+  const [newNoteTitle, setNewNoteTitle] = useState<string>('');
+  const [newNoteContent, setNewNoteContent] = useState<string>('');
+
+  const [newEventTitle, setNewEventTitle] = useState<string>('');
+  const [newEventStart, setNewEventStart] = useState<string>('');
+  const [newEventEnd, setNewEventEnd] = useState<string>('');
+  const [newEventFeed, setNewEventFeed] = useState<string>('family');
+
+  const [newTaskOwnerId, setNewTaskOwnerId] = useState<number>(1);
+  const [newTaskTitle, setNewTaskTitle] = useState<string>('');
+  const [newTaskRoutine, setNewTaskRoutine] = useState<string>('morning');
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  const fetchNotes = async () => {
+    try {
+      const res = await fetch('/api/notes');
+      if (res.ok) setNotes(await res.json());
+    } catch {}
+  };
+
+  const fetchCalendarEvents = async () => {
+    try {
+      const res = await fetch('/api/calendar/events');
+      if (res.ok) {
+        const data = await res.json();
+        setCalendarEvents(Array.isArray(data) ? data : []);
+      }
+    } catch {}
+  };
+
+  const fetchTasksBoard = async () => {
+    try {
+      const res = await fetch('/api/tasks/board');
+      if (res.ok) {
+        const data = await res.json();
+        setTasksBoard(data);
+        if (data.owners && data.owners.length > 0 && !newTaskOwnerId) {
+          setNewTaskOwnerId(data.owners[0].id);
+        }
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    fetchNotes();
+    fetchCalendarEvents();
+    fetchTasksBoard();
+    const calInterval = setInterval(fetchCalendarEvents, 5 * 60 * 1000);
+    return () => clearInterval(calInterval);
+  }, []);
+
+  // Timer interval
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+    if (timerRunning && timerSeconds > 0) {
+      interval = setInterval(() => {
+        setTimerSeconds(prev => {
+          if (prev <= 1) {
+            setTimerRunning(false);
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [timerRunning, timerSeconds]);
+
+  const formatTimerDisplay = (totalSecs: number) => {
+    const mins = Math.floor(totalSecs / 60);
+    const secs = totalSecs % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const handleStartTimer = (secs: number) => {
+    setTimerSeconds(secs);
+    setTimerRunning(true);
+  };
 
   useEffect(() => {
     const updateClock = () => {
@@ -64,23 +191,21 @@ export default function App() {
       const hours = now.getHours();
       const minutes = now.getMinutes();
       const currentTimeStr = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-      
+
       setClockTime(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
       setClockDate(now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
 
       if (settings.dimming_enabled === 'true' && !manualWake) {
         const start = settings.dimming_start || '21:00';
         const end = settings.dimming_end || '06:00';
-        let shouldDim = false;
-        if (start <= end) {
-          shouldDim = currentTimeStr >= start && currentTimeStr < end;
-        } else {
-          shouldDim = currentTimeStr >= start || currentTimeStr < end;
-        }
+        const shouldDim =
+          start <= end
+            ? currentTimeStr >= start && currentTimeStr < end
+            : currentTimeStr >= start || currentTimeStr < end;
         setIsDimmed(shouldDim);
       }
     };
-    
+
     updateClock();
     const timer = setInterval(updateClock, 1000);
     return () => clearInterval(timer);
@@ -97,7 +222,7 @@ export default function App() {
             setTheme(data.default_theme);
           }
         }
-      } catch (err) {}
+      } catch {}
     };
     fetchSettings();
   }, []);
@@ -108,11 +233,9 @@ export default function App() {
         const res = await fetch('/api/bible-verse');
         if (res.ok) {
           const data = await res.json();
-          if (data && data.reference && data.text) {
-            setVerse(data);
-          }
+          if (data && data.reference && data.text) setVerse(data);
         }
-      } catch (err) {}
+      } catch {}
     };
     fetchVerse();
   }, []);
@@ -123,11 +246,9 @@ export default function App() {
         const res = await fetch('/api/immich/photos');
         if (res.ok) {
           const data = await res.json();
-          if (data && data.photos && data.photos.length > 0) {
-            setPhotos(data.photos);
-          }
+          if (data && data.photos && data.photos.length > 0) setPhotos(data.photos);
         }
-      } catch (err) {}
+      } catch {}
     };
     fetchPhotos();
   }, []);
@@ -139,10 +260,6 @@ export default function App() {
     }, 15000);
     return () => clearInterval(interval);
   }, [photos.length]);
-
-  const toggleTheme = () => {
-    setTheme(prev => (prev === 'light' ? 'dark' : 'light'));
-  };
 
   const handleWakeUp = () => {
     setIsDimmed(false);
@@ -193,64 +310,177 @@ export default function App() {
     }
   };
 
+  // Calendar helpers
+  const isSameDay = (d1: Date, d2: Date) =>
+    d1.getFullYear() === d2.getFullYear() &&
+    d1.getMonth() === d2.getMonth() &&
+    d1.getDate() === d2.getDate();
+
+  const eventsForDay = (d: Date) =>
+    calendarEvents
+      .filter(ev => isSameDay(new Date(ev.start_time), d))
+      .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
+
+  const formatEvTime = (ev: CalendarEvent) =>
+    ev.all_day ? 'All day' : new Date(ev.start_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  const handleCalendarNav = (dir: 'prev' | 'today' | 'next') => {
+    if (dir === 'today') {
+      setCursorDate(new Date());
+      return;
+    }
+    const next = new Date(cursorDate);
+    if (calendarView === 'month') next.setMonth(next.getMonth() + (dir === 'next' ? 1 : -1));
+    else if (calendarView === 'week') next.setDate(next.getDate() + (dir === 'next' ? 7 : -7));
+    else next.setDate(next.getDate() + (dir === 'next' ? 1 : -1));
+    setCursorDate(next);
+  };
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newEventTitle.trim() || !newEventStart) return;
+    try {
+      const res = await fetch('/api/calendar/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: newEventTitle,
+          start_time: newEventStart,
+          end_time: newEventEnd || undefined,
+          feed_id: newEventFeed
+        })
+      });
+      if (res.ok) {
+        setNewEventTitle('');
+        setNewEventStart('');
+        setNewEventEnd('');
+        setIsAddEventOpen(false);
+        fetchCalendarEvents();
+      }
+    } catch {}
+  };
+
+  const handleDeleteEvent = async (id: number) => {
+    try {
+      const res = await fetch(`/api/calendar/events/${id}`, { method: 'DELETE' });
+      if (res.ok) fetchCalendarEvents();
+    } catch {}
+  };
+
+  // Notes CRUD
+  const handleCreateNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newNoteTitle.trim()) return;
+    try {
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newNoteTitle, content: newNoteContent })
+      });
+      if (res.ok) {
+        setNewNoteTitle('');
+        setNewNoteContent('');
+        fetchNotes();
+      }
+    } catch {}
+  };
+
+  const handleDeleteNote = async (id: number) => {
+    try {
+      const res = await fetch(`/api/notes/${id}`, { method: 'DELETE' });
+      if (res.ok) fetchNotes();
+    } catch {}
+  };
+
+  // Tasks CRUD
+  const handleToggleTask = async (taskId: number, currentCompleted: number) => {
+    try {
+      const res = await fetch('/api/tasks/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId, completed: currentCompleted !== 1 })
+      });
+      if (res.ok) fetchTasksBoard();
+    } catch {}
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    try {
+      const res = await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          owner_id: newTaskOwnerId,
+          title: newTaskTitle,
+          routine: newTaskRoutine,
+          mode: 'each'
+        })
+      });
+      if (res.ok) {
+        setNewTaskTitle('');
+        fetchTasksBoard();
+      }
+    } catch {}
+  };
+
+  const handleDeleteTask = async (taskId: number) => {
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
+      if (res.ok) fetchTasksBoard();
+    } catch {}
+  };
+
+  const todayEvents = eventsForDay(new Date());
+  const monthStart = new Date(cursorDate.getFullYear(), cursorDate.getMonth(), 1);
+  const gridStart = new Date(cursorDate.getFullYear(), cursorDate.getMonth(), 1 - monthStart.getDay());
+  const monthCells = Array.from({ length: 42 }, (_, i) => {
+    const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+    return { date: d, inMonth: d.getMonth() === cursorDate.getMonth() };
+  });
+  const weekStart = new Date(cursorDate.getFullYear(), cursorDate.getMonth(), cursorDate.getDate() - cursorDate.getDay());
+  const weekDays = Array.from({ length: 7 }, (_, i) =>
+    new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i)
+  );
+
   const currentPhoto = photos[photoIndex] || {
     url: 'https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=1200&q=80',
     caption: "Family Summer '26",
     date: '2026-06-15'
   };
 
+  const latestNote = notes.length > 0 ? notes[0] : null;
+
   return (
     <div className="wall-viewport">
-      {/* Full-Screen Scheduled Dimming Screensaver (REQ-PHO-02) */}
+      {/* Full-Screen Scheduled Dimming Screensaver */}
       {isDimmed && (
-        <div 
+        <div
           onClick={handleWakeUp}
           style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 9999,
-            background: 'rgba(5, 8, 15, 0.92)',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '80px 100px',
-            cursor: 'pointer',
-            color: '#fff'
+            position: 'fixed', inset: 0, zIndex: 9999,
+            background: 'rgba(5, 8, 15, 0.92)', backdropFilter: 'blur(8px)',
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            justifyContent: 'space-between', padding: '80px 100px',
+            cursor: 'pointer', color: '#fff'
           }}
         >
           <div style={{
-            position: 'absolute',
-            inset: 0,
+            position: 'absolute', inset: 0,
             backgroundImage: `url(${currentPhoto.url})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            opacity: 0.35,
-            zIndex: -1
+            backgroundSize: 'cover', backgroundPosition: 'center',
+            opacity: 0.35, zIndex: -1
           }} />
-
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: '20px', fontWeight: 700, letterSpacing: '2px', textTransform: 'uppercase', opacity: 0.8, marginBottom: '8px' }}>
               {settings.house_name || 'The Joseph House'} · Immich Screensaver
             </div>
-            <div style={{ fontSize: '120px', fontWeight: 800, lineHeight: 1 }}>
-              {clockTime || '3:16 PM'}
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 600, opacity: 0.9, marginTop: '8px' }}>
-              {clockDate || 'Wed, Dec 23'}
-            </div>
+            <div style={{ fontSize: '120px', fontWeight: 800, lineHeight: 1 }}>{clockTime}</div>
+            <div style={{ fontSize: '24px', fontWeight: 600, opacity: 0.9, marginTop: '8px' }}>{clockDate}</div>
           </div>
-
           <div style={{ textAlign: 'center', background: 'rgba(0,0,0,0.4)', padding: '20px 40px', borderRadius: '24px', border: '1px solid rgba(255,255,255,0.15)' }}>
-            <div style={{ fontSize: '28px', fontWeight: 700, marginBottom: '6px' }}>
-              {currentPhoto.caption}
-            </div>
-            {currentPhoto.date && (
-              <div style={{ fontSize: '16px', opacity: 0.7, marginBottom: '14px' }}>
-                {currentPhoto.date}
-              </div>
-            )}
+            <div style={{ fontSize: '28px', fontWeight: 700, marginBottom: '6px' }}>{currentPhoto.caption}</div>
             <div style={{ fontSize: '18px', fontWeight: 600, color: 'var(--accent-blue-soft)', opacity: 0.9 }}>
               Tap anywhere to wake dashboard
             </div>
@@ -260,163 +490,29 @@ export default function App() {
 
       {/* Admin Settings Modal */}
       {adminModalOpen && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 10000,
-          background: 'rgba(0,0,0,0.7)',
-          display: 'grid',
-          placeItems: 'center',
-          padding: '20px'
-        }}>
-          <div style={{
-            background: 'var(--bg-card)',
-            color: 'var(--text-primary)',
-            padding: '36px',
-            borderRadius: '28px',
-            width: '650px',
-            maxWidth: '100%',
-            maxHeight: '90vh',
-            overflowY: 'auto'
-          }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.7)', display: 'grid', placeItems: 'center', padding: '20px' }}>
+          <div style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', padding: '36px', borderRadius: '28px', width: '650px', maxWidth: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
               <h2 style={{ fontSize: '26px', fontWeight: 800 }}>Admin Configuration</h2>
-              <button 
-                type="button" 
-                onClick={() => { setAdminModalOpen(false); setIsAdminAuthenticated(false); }}
-                style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: 'var(--text-primary)' }}
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => { setAdminModalOpen(false); setIsAdminAuthenticated(false); }} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: 'var(--text-primary)' }}>✕</button>
             </div>
             {!isAdminAuthenticated ? (
               <form onSubmit={handleAdminLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <p style={{ color: 'var(--text-secondary)' }}>Enter Admin PIN (Default: 1111)</p>
-                <div>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '6px' }}>Admin PIN</label>
-                  <input 
-                    type="password" 
-                    value={adminPin} 
-                    onChange={e => setAdminPin(e.target.value)} 
-                    placeholder="PIN"
-                    style={{ width: '100%', padding: '14px', borderRadius: '12px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)', fontSize: '18px' }}
-                  />
-                </div>
+                <input type="password" value={adminPin} onChange={e => setAdminPin(e.target.value)} placeholder="PIN" style={{ width: '100%', padding: '14px', borderRadius: '12px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)', fontSize: '18px' }} />
                 {adminError && <div style={{ color: 'var(--accent-rose)', fontWeight: 600 }}>{adminError}</div>}
-                <button 
-                  type="submit"
-                  style={{ padding: '14px', borderRadius: '12px', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, fontSize: '18px', border: 'none', cursor: 'pointer' }}
-                >
-                  Unlock Admin Settings
-                </button>
+                <button type="submit" style={{ padding: '14px', borderRadius: '12px', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, fontSize: '18px', border: 'none', cursor: 'pointer' }}>Unlock Admin Settings</button>
               </form>
             ) : (
               <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>House Name</label>
-                  <input 
-                    type="text" 
-                    value={settings.house_name || ''} 
-                    onChange={e => setSettings({...settings, house_name: e.target.value})}
-                    style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                  />
+                  <input type="text" value={settings.house_name || ''} onChange={e => setSettings({ ...settings, house_name: e.target.value })} style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }} />
                 </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Default Theme</label>
-                    <select 
-                      value={settings.default_theme || 'light'}
-                      onChange={e => setSettings({...settings, default_theme: e.target.value})}
-                      style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                    >
-                      <option value="light">Light Theme</option>
-                      <option value="dark">Dark Theme</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Dimming Enabled</label>
-                    <select 
-                      value={settings.dimming_enabled || 'true'}
-                      onChange={e => setSettings({...settings, dimming_enabled: e.target.value})}
-                      style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                    >
-                      <option value="true">Enabled</option>
-                      <option value="false">Disabled</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Dimming Start Time</label>
-                    <input 
-                      type="text" 
-                      value={settings.dimming_start || '21:00'} 
-                      onChange={e => setSettings({...settings, dimming_start: e.target.value})}
-                      style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Dimming End Time</label>
-                    <input 
-                      type="text" 
-                      value={settings.dimming_end || '06:00'} 
-                      onChange={e => setSettings({...settings, dimming_end: e.target.value})}
-                      style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                    />
-                  </div>
-                </div>
-
-                <hr style={{ border: 'none', borderTop: '1px solid var(--border-soft)', margin: '8px 0' }} />
-                <h3 style={{ fontSize: '18px', fontWeight: 700 }}>Immich Integration</h3>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Immich Server URL</label>
-                  <input 
-                    type="text" 
-                    value={settings.immich_url || ''} 
-                    onChange={e => setSettings({...settings, immich_url: e.target.value})}
-                    placeholder="https://immich.local"
-                    style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Immich API Key</label>
-                  <input 
-                    type="password" 
-                    value={settings.immich_api_key || ''} 
-                    onChange={e => setSettings({...settings, immich_api_key: e.target.value})}
-                    placeholder="API Key"
-                    style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Immich Album ID</label>
-                    <input 
-                      type="text" 
-                      value={settings.immich_album_id || ''} 
-                      onChange={e => setSettings({...settings, immich_album_id: e.target.value})}
-                      placeholder="Album UUID"
-                      style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>Immich Tag</label>
-                    <input 
-                      type="text" 
-                      value={settings.immich_tag || ''} 
-                      onChange={e => setSettings({...settings, immich_tag: e.target.value})}
-                      placeholder="e.g. family"
-                      style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}
-                    />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '12px' }}>
-                  <button type="submit" style={{ padding: '12px 24px', borderRadius: '10px', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, border: 'none', cursor: 'pointer' }}>Save Settings</button>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+                  <button type="submit" disabled={savingSettings} style={{ padding: '12px 24px', borderRadius: '10px', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, border: 'none', cursor: 'pointer' }}>
+                    {savingSettings ? 'Saving...' : 'Save Settings'}
+                  </button>
                 </div>
               </form>
             )}
@@ -424,122 +520,138 @@ export default function App() {
         </div>
       )}
 
+      {/* Timer Modal */}
+      {timerModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.7)', display: 'grid', placeItems: 'center', padding: '20px' }}>
+          <div style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', padding: '36px', borderRadius: '28px', width: '480px', maxWidth: '100%', textAlign: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h2 style={{ fontSize: '24px', fontWeight: 800 }}>Kitchen & Chore Timer</h2>
+              <button type="button" onClick={() => setTimerModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer', color: 'var(--text-primary)' }}>✕</button>
+            </div>
+            <div style={{ fontSize: '72px', fontWeight: 800, margin: '20px 0', fontFamily: 'monospace', color: timerSeconds === 0 ? 'var(--accent-rose)' : 'var(--text-primary)' }}>
+              {formatTimerDisplay(timerSeconds)}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '20px' }}>
+              {[300, 600, 900, 1800].map(sec => (
+                <button key={sec} type="button" onClick={() => handleStartTimer(sec)} style={{ padding: '10px', borderRadius: '10px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-soft)', fontWeight: 700, cursor: 'pointer', color: 'var(--text-primary)' }}>
+                  {sec / 60}m
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '12px' }}>
+              <button type="button" onClick={() => setTimerRunning(r => !r)} style={{ padding: '12px 24px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                {timerRunning ? 'Pause' : 'Start'}
+              </button>
+              <button type="button" onClick={() => { setTimerRunning(false); setTimerSeconds(300); }} style={{ padding: '12px 24px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'transparent', color: 'var(--text-primary)', fontWeight: 700, cursor: 'pointer' }}>
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="wall-stage">
-        {/* Header (44, 26 | 1832 × 104) */}
+        {/* Top Bar */}
         <header className="wall-header">
           <div className="wall-brand">
-            <div className="wall-brand-mark">JH</div>
             <div>
-              <div className="wall-brand-title">The Joseph House</div>
+              <div className="wall-brand-title">{settings.house_name || 'The Joseph House'}</div>
               <div className="wall-brand-sub">2 Google Calendars · Immich · Open-Meteo</div>
             </div>
           </div>
-          <div className="wall-header-right">
-            <button className="wall-header-pill-btn" type="button">Timer</button>
-            <div className="wall-weather-chip">
-              <div style={{ fontSize: '38px', fontWeight: 800 }}>68°</div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontWeight: 700 }}>Partly Cloudy</div>
-                <div style={{ color: 'var(--text-muted)' }}>H 73° · L 51°</div>
-              </div>
-            </div>
-            <button 
-              className="wall-header-pill-btn icon-only" 
-              type="button" 
-              onClick={toggleTheme}
-              title="Toggle Theme"
-            >
-              {theme === 'light' ? '🌙' : '☀️'}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <button type="button" onClick={() => setTimerModalOpen(true)} className="wall-header-pill-btn">
+              ⏱ Timer
             </button>
-            <div className="wall-clock-block">
-              <div className="wall-clock-time">{clockTime || '3:16 PM'}</div>
-              <div className="wall-clock-date">{clockDate || 'Wed, Dec 23'}</div>
+            <button type="button" onClick={() => setTheme(prev => (prev === 'light' ? 'dark' : 'light'))} className="wall-header-pill-btn">
+              {theme === 'light' ? '🌙 Dark' : '☀️ Light'}
+            </button>
+            <button type="button" onClick={() => setAdminModalOpen(true)} className="wall-header-pill-btn">
+              ⚙ Admin
+            </button>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '28px', fontWeight: 800 }}>{clockTime}</div>
+              <div style={{ fontSize: '14px', color: 'var(--text-muted)' }}>{clockDate}</div>
             </div>
           </div>
         </header>
 
-        {/* Today / Calendar Card (44, 152 | 700 × 688) */}
-        <section className="wall-card wall-card-today">
-          <h2 style={{ fontSize: '28px', fontWeight: 800 }}>Today (Extended Calendar)</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '18px' }}>
-            Two-way Google Calendar sync active. Reclaimed former Music card space.
-          </p>
-          <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ padding: '14px', background: 'var(--bg-card-subtle)', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>3:45 PM — Soccer Practice</strong>
-              <span style={{ background: 'var(--accent-blue)', color: '#fff', padding: '4px 10px', borderRadius: '99px', fontSize: '14px' }}>In 29 min</span>
-            </div>
-            <div style={{ padding: '14px', background: 'var(--bg-card-subtle)', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>5:30 PM — Piano Lesson</strong>
-              <span style={{ color: 'var(--text-muted)' }}>With Ms. Carter</span>
-            </div>
-            <div style={{ padding: '14px', background: 'var(--bg-card-subtle)', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>7:00 PM — Family Advent Reading</strong>
-              <span style={{ color: 'var(--text-muted)' }}>Living Room</span>
-            </div>
+        {/* Today / Calendar Card */}
+        <section className="wall-card wall-card-today" onClick={() => setActiveView('calendar')} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '14px', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ fontSize: '28px', fontWeight: 800 }}>Today</h2>
+            <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--accent-blue)' }}>
+              {todayEvents.length} event{todayEvents.length === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto', flex: 1 }}>
+            {todayEvents.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '18px', padding: '16px 0' }}>
+                No events scheduled for today. Tap to open full calendar.
+              </div>
+            ) : (
+              todayEvents.map(ev => (
+                <div
+                  key={ev.id}
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: '14px',
+                    background: 'var(--bg-card-subtle)',
+                    borderLeft: `5px solid ${ev.feed_id === 'work' ? 'var(--accent-violet)' : 'var(--accent-blue)'}`
+                  }}
+                >
+                  <div style={{ fontSize: '13px', color: 'var(--text-muted)', fontWeight: 700 }}>
+                    {formatEvTime(ev)} · {ev.feed_id || 'family'}
+                  </div>
+                  <div style={{ fontSize: '19px', fontWeight: 700, marginTop: '2px' }}>{ev.title}</div>
+                </div>
+              ))
+            )}
           </div>
         </section>
 
-        {/* Tasks Card (772, 152 | 540 × 688) */}
-        <section className="wall-card wall-card-tasks">
-          <h2 style={{ fontSize: '28px', fontWeight: 800 }}>Tasks (No Rewards/Currency)</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '18px', marginTop: '4px' }}>
-            Chore tracking per owner
-          </p>
-          <div style={{ marginTop: '20px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-            <div style={{ padding: '16px', background: 'var(--bg-card-subtle)', borderRadius: '14px', textAlign: 'center' }}>
-              <div style={{ fontSize: '28px', fontWeight: 800, color: 'var(--accent-rose)' }}>4/5</div>
-              <div style={{ fontWeight: 700, fontSize: '20px', marginTop: '6px' }}>Sarah</div>
-            </div>
-            <div style={{ padding: '16px', background: 'var(--bg-card-subtle)', borderRadius: '14px', textAlign: 'center' }}>
-              <div style={{ fontSize: '28px', fontWeight: 800, color: 'var(--accent-blue)' }}>2/3</div>
-              <div style={{ fontWeight: 700, fontSize: '20px', marginTop: '6px' }}>Matt</div>
-            </div>
-            <div style={{ padding: '16px', background: 'var(--bg-card-subtle)', borderRadius: '14px', textAlign: 'center' }}>
-              <div style={{ fontSize: '28px', fontWeight: 800, color: 'var(--accent-green)' }}>4/4</div>
-              <div style={{ fontWeight: 700, fontSize: '20px', marginTop: '6px' }}>Liam</div>
-            </div>
-            <div style={{ padding: '16px', background: 'var(--bg-card-subtle)', borderRadius: '14px', textAlign: 'center' }}>
-              <div style={{ fontSize: '28px', fontWeight: 800, color: 'var(--accent-amber)' }}>2/5</div>
-              <div style={{ fontWeight: 700, fontSize: '20px', marginTop: '6px' }}>Jude</div>
-            </div>
+        {/* Tasks Summary Card */}
+        <section className="wall-card wall-card-tasks" onClick={() => setActiveView('tasks')} style={{ cursor: 'pointer' }}>
+          <h2 style={{ fontSize: '24px', fontWeight: 800, marginBottom: '12px' }}>Family Tasks</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '12px' }}>
+            {tasksBoard.owners.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)' }}>No tasks yet. Tap to manage tasks.</div>
+            ) : (
+              tasksBoard.owners.map(owner => (
+                <div key={owner.id} style={{ padding: '16px', background: 'var(--bg-card-subtle)', borderRadius: '14px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '28px', fontWeight: 800, color: owner.color || 'var(--accent-blue)' }}>
+                    {owner.completed}/{owner.total}
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: '20px', marginTop: '6px' }}>{owner.name}</div>
+                </div>
+              ))
+            )}
           </div>
         </section>
 
-        {/* Note Slip (1342, 182 | 228 × 270) */}
-        <div className="wall-note-slip">
+        {/* Note Slip */}
+        <div className="wall-note-slip" onClick={() => setActiveView('notes')} style={{ cursor: 'pointer' }}>
           <div style={{ fontSize: '14px', fontWeight: 700, opacity: 0.7 }}>NOTE SLIP</div>
           <div style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
-            Don't forget library books & milk on the way home!
+            {latestNote ? latestNote.title : "Don't forget library books & milk on the way home!"}
           </div>
         </div>
 
-        {/* Photo Card / Immich (1584, 156 | 292 × 376 | REQ-PHO-01) */}
-        <div 
+        {/* Photo Card / Immich */}
+        <div
           className="wall-photo-card"
           onClick={() => setPhotoIndex(prev => (prev + 1) % (photos.length || 1))}
           title="Click to cycle next photo"
         >
-          <div style={{ 
-            width: '100%', 
-            height: '270px', 
-            background: 'var(--bg-card-subtle)', 
-            borderRadius: '12px', 
-            overflow: 'hidden',
-            position: 'relative'
-          }}>
-            <img 
-              src={currentPhoto.url} 
-              alt={currentPhoto.caption}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
+          <div style={{ width: '100%', height: '270px', background: 'var(--bg-card-subtle)', borderRadius: '12px', overflow: 'hidden', position: 'relative' }}>
+            <img src={currentPhoto.url} alt={currentPhoto.caption} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
           <div style={{ marginTop: '12px', fontSize: '15px', fontWeight: 700, textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {currentPhoto.caption}
           </div>
         </div>
 
-        {/* Bible Verse Card (1340, 560 | 536 × 280) */}
+        {/* Bible Verse Card */}
         <section className="wall-card wall-card-verse">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--accent-violet)', textTransform: 'uppercase' }}>Bible Verse</span>
@@ -554,15 +666,213 @@ export default function App() {
           </div>
         </section>
 
-        {/* Centered 3-Button Dock (44, 868 | 1832 × 172) */}
+        {/* Full Day / Week / Month Calendar Modal */}
+        {activeView === 'calendar' && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,0.72)', display: 'grid', placeItems: 'center', padding: '24px' }}>
+            <div style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', width: '92vw', maxWidth: '1700px', height: '86vh', borderRadius: '28px', padding: '28px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <button type="button" onClick={() => handleCalendarNav('prev')} style={{ padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 700 }}>‹</button>
+                  <button type="button" onClick={() => handleCalendarNav('today')} style={{ padding: '10px 16px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 700 }}>Today</button>
+                  <button type="button" onClick={() => handleCalendarNav('next')} style={{ padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 700 }}>›</button>
+                  <h2 style={{ fontSize: '26px', fontWeight: 800, marginLeft: '10px' }}>
+                    {calendarView === 'month'
+                      ? cursorDate.toLocaleDateString([], { month: 'long', year: 'numeric' })
+                      : calendarView === 'week'
+                      ? `${weekDays[0].toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`
+                      : cursorDate.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
+                  </h2>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  {(['day', 'week', 'month'] as const).map(v => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setCalendarView(v)}
+                      style={{
+                        padding: '10px 18px', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: 700, textTransform: 'capitalize',
+                        background: calendarView === v ? 'var(--accent-blue)' : 'var(--bg-card-subtle)',
+                        color: calendarView === v ? '#fff' : 'var(--text-primary)'
+                      }}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => setIsAddEventOpen(true)} style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>+ Add Event</button>
+                  <button type="button" onClick={() => setActiveView('home')} style={{ background: 'none', border: 'none', fontSize: '26px', cursor: 'pointer', color: 'var(--text-primary)', marginLeft: '6px' }}>✕</button>
+                </div>
+              </div>
+
+              {calendarView === 'month' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gridTemplateRows: 'auto repeat(6, 1fr)', gap: '8px', flex: 1, minHeight: 0 }}>
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+                    <div key={day} style={{ textAlign: 'center', fontWeight: 700, fontSize: '14px', color: 'var(--text-muted)' }}>{day}</div>
+                  ))}
+                  {monthCells.map(({ date, inMonth }, idx) => {
+                    const evs = eventsForDay(date);
+                    const today = isSameDay(date, new Date());
+                    return (
+                      <div
+                        key={idx}
+                        onClick={() => { setCursorDate(date); setCalendarView('day'); }}
+                        style={{
+                          padding: '8px', borderRadius: '12px', cursor: 'pointer', overflow: 'hidden',
+                          background: today ? 'rgba(59,130,246,0.14)' : 'var(--bg-card-subtle)',
+                          border: today ? '2px solid var(--accent-blue)' : '1px solid var(--border-soft)',
+                          opacity: inMonth ? 1 : 0.45
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, fontSize: '14px', marginBottom: '4px' }}>{date.getDate()}</div>
+                        {evs.slice(0, 3).map(ev => (
+                          <div key={ev.id} style={{ fontSize: '12px', fontWeight: 600, padding: '2px 6px', borderRadius: '6px', marginBottom: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', background: ev.feed_id === 'work' ? 'var(--accent-violet)' : 'var(--accent-blue)', color: '#fff' }}>
+                            {ev.title}
+                          </div>
+                        ))}
+                        {evs.length > 3 && <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>+{evs.length - 3} more</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {calendarView === 'week' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '10px', flex: 1, minHeight: 0 }}>
+                  {weekDays.map((day, idx) => {
+                    const evs = eventsForDay(day);
+                    const today = isSameDay(day, new Date());
+                    return (
+                      <div key={idx} style={{ padding: '12px', borderRadius: '14px', background: today ? 'rgba(59,130,246,0.12)' : 'var(--bg-card-subtle)', border: today ? '2px solid var(--accent-blue)' : '1px solid var(--border-soft)', overflowY: 'auto' }}>
+                        <div style={{ fontWeight: 800, fontSize: '16px', marginBottom: '10px' }}>{day.toLocaleDateString([], { weekday: 'short', day: 'numeric' })}</div>
+                        {evs.map(ev => (
+                          <div key={ev.id} style={{ padding: '8px', borderRadius: '8px', marginBottom: '8px', background: ev.feed_id === 'work' ? 'var(--accent-violet)' : 'var(--accent-blue)', color: '#fff' }}>
+                            <div style={{ fontSize: '11px', opacity: 0.9 }}>{formatEvTime(ev)}</div>
+                            <div style={{ fontSize: '14px', fontWeight: 700 }}>{ev.title}</div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {calendarView === 'day' && (
+                <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {eventsForDay(cursorDate).length === 0 ? (
+                    <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '20px' }}>No events scheduled for this day.</div>
+                  ) : (
+                    eventsForDay(cursorDate).map(ev => (
+                      <div key={ev.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderRadius: '14px', background: 'var(--bg-card-subtle)', borderLeft: `6px solid ${ev.feed_id === 'work' ? 'var(--accent-violet)' : 'var(--accent-blue)'}` }}>
+                        <div>
+                          <div style={{ fontSize: '14px', color: 'var(--text-muted)', fontWeight: 700 }}>{formatEvTime(ev)} · {ev.feed_id || 'family'}</div>
+                          <div style={{ fontSize: '20px', fontWeight: 700 }}>{ev.title}</div>
+                        </div>
+                        <button type="button" onClick={() => handleDeleteEvent(ev.id)} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: 'var(--accent-rose)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Delete</button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Add Event Sub-Modal */}
+        {isAddEventOpen && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 9500, background: 'rgba(0,0,0,0.65)', display: 'grid', placeItems: 'center', padding: '20px' }}>
+            <form onSubmit={handleCreateEvent} style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', padding: '28px', borderRadius: '20px', width: '460px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <h3 style={{ fontSize: '22px', fontWeight: 800 }}>Add Event</h3>
+              <input type="text" required placeholder="Event title" value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }} />
+              <input type="datetime-local" required value={newEventStart} onChange={e => setNewEventStart(e.target.value)} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }} />
+              <input type="datetime-local" value={newEventEnd} onChange={e => setNewEventEnd(e.target.value)} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }} />
+              <select value={newEventFeed} onChange={e => setNewEventFeed(e.target.value)} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}>
+                <option value="family">Family Calendar</option>
+                <option value="work">Work Calendar</option>
+              </select>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button type="button" onClick={() => setIsAddEventOpen(false)} style={{ padding: '10px 18px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 700 }}>Cancel</button>
+                <button type="submit" style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', cursor: 'pointer', fontWeight: 700 }}>Save Event</button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Tasks Modal */}
+        {activeView === 'tasks' && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,0.72)', display: 'grid', placeItems: 'center', padding: '24px' }}>
+            <div style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', width: '900px', maxWidth: '95vw', maxHeight: '85vh', borderRadius: '28px', padding: '28px', overflowY: 'auto' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <h2 style={{ fontSize: '26px', fontWeight: 800 }}>Family Tasks</h2>
+                <button type="button" onClick={() => setActiveView('home')} style={{ background: 'none', border: 'none', fontSize: '26px', cursor: 'pointer', color: 'var(--text-primary)' }}>✕</button>
+              </div>
+              <form onSubmit={handleCreateTask} style={{ display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap' }}>
+                <input type="text" placeholder="New task title..." value={newTaskTitle} onChange={e => setNewTaskTitle(e.target.value)} style={{ flex: 1, minWidth: '200px', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }} />
+                <select value={newTaskOwnerId} onChange={e => setNewTaskOwnerId(Number(e.target.value))} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}>
+                  {tasksBoard.owners.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+                <select value={newTaskRoutine} onChange={e => setNewTaskRoutine(e.target.value)} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }}>
+                  <option value="morning">Morning</option>
+                  <option value="afternoon">Afternoon</option>
+                  <option value="evening">Evening</option>
+                </select>
+                <button type="submit" style={{ padding: '12px 20px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Add</button>
+              </form>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {tasksBoard.owners.map(owner => (
+                  <div key={owner.id} style={{ background: 'var(--bg-card-subtle)', padding: '16px', borderRadius: '16px' }}>
+                    <div style={{ fontWeight: 800, fontSize: '18px', marginBottom: '10px' }}>{owner.name} ({owner.completed}/{owner.total})</div>
+                    {owner.tasks.map(task => (
+                      <div key={task.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border-soft)' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+                          <input type="checkbox" checked={task.completed === 1} onChange={() => handleToggleTask(task.id, task.completed)} />
+                          <span style={{ textDecoration: task.completed === 1 ? 'line-through' : 'none' }}>{task.title}</span>
+                        </label>
+                        <button type="button" onClick={() => handleDeleteTask(task.id)} style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer', fontWeight: 700 }}>Delete</button>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Notes Modal */}
+        {activeView === 'notes' && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,0.72)', display: 'grid', placeItems: 'center', padding: '24px' }}>
+            <div style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', width: '760px', maxWidth: '95vw', maxHeight: '85vh', borderRadius: '28px', padding: '28px', overflowY: 'auto' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <h2 style={{ fontSize: '26px', fontWeight: 800 }}>Family Notes</h2>
+                <button type="button" onClick={() => setActiveView('home')} style={{ background: 'none', border: 'none', fontSize: '26px', cursor: 'pointer', color: 'var(--text-primary)' }}>✕</button>
+              </div>
+              <form onSubmit={handleCreateNote} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+                <input type="text" placeholder="Note title" value={newNoteTitle} onChange={e => setNewNoteTitle(e.target.value)} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }} />
+                <textarea placeholder="Write a note..." value={newNoteContent} onChange={e => setNewNoteContent(e.target.value)} rows={3} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-soft)', background: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }} />
+                <button type="submit" style={{ alignSelf: 'flex-end', padding: '10px 20px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Add Note</button>
+              </form>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {notes.map(note => (
+                  <div key={note.id} style={{ background: 'var(--bg-card-subtle)', padding: '16px', borderRadius: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '18px' }}>{note.title}</div>
+                      <div style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>{note.content}</div>
+                    </div>
+                    <button type="button" onClick={() => handleDeleteNote(note.id)} style={{ background: 'none', border: 'none', color: 'var(--accent-rose)', cursor: 'pointer', fontWeight: 700 }}>Delete</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Centered 3-Button Dock */}
         <nav className="wall-dock">
-          <button className="wall-dock-btn primary" type="button">
+          <button className={`wall-dock-btn ${activeView === 'calendar' ? 'primary' : ''}`} type="button" onClick={() => setActiveView('calendar')}>
             📅 Calendar
           </button>
-          <button className="wall-dock-btn" type="button">
+          <button className={`wall-dock-btn ${activeView === 'tasks' ? 'primary' : ''}`} type="button" onClick={() => setActiveView('tasks')}>
             ☑ Tasks
           </button>
-          <button className="wall-dock-btn" type="button">
+          <button className={`wall-dock-btn ${activeView === 'notes' ? 'primary' : ''}`} type="button" onClick={() => setActiveView('notes')}>
             📝 Notes
           </button>
         </nav>
@@ -570,4 +880,3 @@ export default function App() {
     </div>
   );
 }
-

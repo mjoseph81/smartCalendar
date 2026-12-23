@@ -4,7 +4,7 @@ import { handleGetBibleVerse } from "./bible";
 import { handleGetImmichPhotos } from "./immich";
 import { handleGetNotes, handleCreateNote, handleUpdateNote, handleDeleteNote } from "./notes";
 import { handleGetTasksBoard, handleToggleTask, handleCreateTask, handleDeleteTask } from "./tasks";
-import { handleGetCalendarEvents, handleCreateCalendarEvent, handleUpdateCalendarEvent, handleDeleteCalendarEvent } from "./calendar";
+import { handleGetCalendarEvents, handleCreateCalendarEvent, handleUpdateCalendarEvent, handleDeleteCalendarEvent, syncGoogleCalendars } from "./calendar";
 
 const server = Bun.serve({
   port: 3001,
@@ -55,15 +55,20 @@ const server = Bun.serve({
         return handleGetCalendarEvents(req);
       }
       if (req.method === "POST") {
-        return handleCreateCalendarEvent(req);
+        return await handleCreateCalendarEvent(req);
       }
+    }
+
+    if (url.pathname === "/api/calendar/sync" && req.method === "POST") {
+      const result = await syncGoogleCalendars();
+      return Response.json(result);
     }
 
     const calMatch = url.pathname.match(/^\/api\/calendar\/events\/(\d+)$/);
     if (calMatch) {
       const eventId = parseInt(calMatch[1], 10);
       if (req.method === "PUT") {
-        return handleUpdateCalendarEvent(req, eventId);
+        return await handleUpdateCalendarEvent(req, eventId);
       }
       if (req.method === "DELETE") {
         return handleDeleteCalendarEvent(req, eventId);
@@ -116,7 +121,17 @@ const server = Bun.serve({
   },
 });
 
+// Run sync on startup (gracefully catching errors) and every 15 minutes
+setTimeout(() => {
+  syncGoogleCalendars().catch(() => {});
+}, 5000);
+
+setInterval(() => {
+  syncGoogleCalendars().catch(() => {});
+}, 15 * 60 * 1000);
+
 console.log(`Server running at http://localhost:${server.port}`);
+
 
 
 
