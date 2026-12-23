@@ -8,3 +8,6 @@ var/
 !.env.example
 *.local.json
 .DS_Store
+
+data/*.db-shm
+data/*.db-wal
