@@ -1,0 +1,12 @@
+services:
+  smart-calendar:
+    build: .
+    container_name: smart-calendar
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=3001
+    restart: unless-stopped
+

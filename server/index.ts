@@ -1,0 +1,124 @@
+import { db } from "./db";
+import { validateAdminSession, handleAdminLogin, handleGetSettings, handleUpdateSettings } from "./auth";
+import { handleGetBibleVerse } from "./bible";
+import { handleGetImmichPhotos } from "./immich";
+import { handleGetNotes, handleCreateNote, handleUpdateNote, handleDeleteNote } from "./notes";
+import { handleGetTasksBoard, handleToggleTask, handleCreateTask, handleDeleteTask } from "./tasks";
+import { handleGetCalendarEvents, handleCreateCalendarEvent, handleUpdateCalendarEvent, handleDeleteCalendarEvent } from "./calendar";
+
+const server = Bun.serve({
+  port: 3001,
+  async fetch(req) {
+    const url = new URL(req.url);
+    const clientIp = req.headers.get("x-forwarded-for") || "127.0.0.1";
+
+    if (url.pathname === "/api/health") {
+      return Response.json({ status: "ok", timestamp: new Date().toISOString() });
+    }
+
+    if (url.pathname === "/api/admin/login" && req.method === "POST") {
+      return handleAdminLogin(req, clientIp);
+    }
+
+    if (url.pathname === "/api/bible-verse" && req.method === "GET") {
+      return handleGetBibleVerse(req);
+    }
+
+    if (url.pathname === "/api/immich/photos" && req.method === "GET") {
+      return handleGetImmichPhotos(req);
+    }
+
+    // Notes API endpoints
+    if (url.pathname === "/api/notes") {
+      if (req.method === "GET") {
+        return handleGetNotes(req);
+      }
+      if (req.method === "POST") {
+        return handleCreateNote(req);
+      }
+    }
+
+    const noteMatch = url.pathname.match(/^\/api\/notes\/(\d+)$/);
+    if (noteMatch) {
+      const noteId = parseInt(noteMatch[1], 10);
+      if (req.method === "PUT") {
+        return handleUpdateNote(req, noteId);
+      }
+      if (req.method === "DELETE") {
+        return handleDeleteNote(req, noteId);
+      }
+    }
+
+    // Calendar API endpoints
+    if (url.pathname === "/api/calendar/events") {
+      if (req.method === "GET") {
+        return handleGetCalendarEvents(req);
+      }
+      if (req.method === "POST") {
+        return handleCreateCalendarEvent(req);
+      }
+    }
+
+    const calMatch = url.pathname.match(/^\/api\/calendar\/events\/(\d+)$/);
+    if (calMatch) {
+      const eventId = parseInt(calMatch[1], 10);
+      if (req.method === "PUT") {
+        return handleUpdateCalendarEvent(req, eventId);
+      }
+      if (req.method === "DELETE") {
+        return handleDeleteCalendarEvent(req, eventId);
+      }
+    }
+
+    // Tasks API endpoints
+    if (url.pathname === "/api/tasks/board") {
+      if (req.method === "GET") {
+        return handleGetTasksBoard(req);
+      }
+    }
+    if (url.pathname === "/api/tasks/toggle" && req.method === "POST") {
+      return handleToggleTask(req);
+    }
+    if (url.pathname === "/api/tasks" && req.method === "POST") {
+      return handleCreateTask(req);
+    }
+    const taskMatch = url.pathname.match(/^\/api\/tasks\/(\d+)$/);
+    if (taskMatch && req.method === "DELETE") {
+      return handleDeleteTask(req, parseInt(taskMatch[1], 10));
+    }
+
+    if (url.pathname === "/api/settings") {
+      if (req.method === "GET") {
+        return handleGetSettings(req);
+      }
+      if (req.method === "PUT" || req.method === "POST") {
+        if (!validateAdminSession(req)) {
+          return Response.json({ error: "Unauthorized. Admin PIN required." }, { status: 401 });
+        }
+        return handleUpdateSettings(req);
+      }
+    }
+
+    // Serve static frontend build
+    const filePath = url.pathname === "/" ? "./client/dist/index.html" : `./client/dist${url.pathname}`;
+    const file = Bun.file(filePath);
+    if (await file.exists()) {
+      return new Response(file);
+    }
+
+    // SPA fallback to index.html
+    const indexFile = Bun.file("./client/dist/index.html");
+    if (await indexFile.exists()) {
+      return new Response(indexFile);
+    }
+
+    return new Response("Not Found", { status: 404 });
+  },
+});
+
+console.log(`Server running at http://localhost:${server.port}`);
+
+
+
+
+

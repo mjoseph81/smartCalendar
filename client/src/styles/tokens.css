@@ -1,0 +1,108 @@
+/* ============================================================
+   THE JOSEPH HOUSE — Design Tokens (Light / Dark)
+   Single source of truth for all styling. Zero raw hex in component CSS.
+   ============================================================ */
+
+:root,
+:root[data-theme="light"] {
+  /* Structural & Spacing */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  --radius-xl: 28px;
+  --radius-lg: 22px;
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --radius-pill: 999px;
+
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-serif: "Georgia", serif;
+
+  /* Colors - Light Theme */
+  --bg-viewport: #dfe4ec;
+  --bg-stage: #f4f6f9;
+  --bg-stage-accent: #e9eff7;
+  --bg-card: #ffffff;
+  --bg-card-subtle: #f1f4f8;
+  --bg-card-active: #e8f1fd;
+  --bg-note: #fff6c2;
+  --bg-note-tape: rgba(217, 193, 99, 0.55);
+  --bg-dock: #ffffff;
+  --bg-dock-btn: #f3f6fa;
+  --bg-dock-btn-hover: #e5edf8;
+  --bg-pill: #edf1f6;
+  --bg-next: #eef5ff;
+
+  --text-primary: #17202e;
+  --text-secondary: #4e5d73;
+  --text-muted: #768499;
+  --text-note: #3e3410;
+
+  --border-soft: rgba(23, 32, 46, 0.08);
+  --border-note: rgba(163, 134, 29, 0.28);
+
+  --accent-blue: #2f6fde;
+  --accent-blue-soft: rgba(47, 111, 222, 0.14);
+  --accent-green: #1e9e6d;
+  --accent-green-soft: rgba(30, 158, 109, 0.14);
+  --accent-amber: #d9822b;
+  --accent-amber-soft: rgba(217, 130, 43, 0.16);
+  --accent-rose: #d1496b;
+  --accent-rose-soft: rgba(209, 73, 107, 0.14);
+  --accent-violet: #6f5ad6;
+  --accent-violet-soft: rgba(111, 90, 214, 0.14);
+
+  --ring-track: #e4eaf2;
+
+  --shadow-card: 0 10px 28px rgba(18, 30, 49, 0.07), 0 1px 3px rgba(18, 30, 49, 0.05);
+  --shadow-photo: 0 16px 36px rgba(18, 30, 49, 0.18), 0 2px 6px rgba(18, 30, 49, 0.08);
+  --shadow-note: 0 14px 26px rgba(62, 52, 16, 0.16), 0 2px 5px rgba(62, 52, 16, 0.08);
+  --shadow-dock: 0 10px 30px rgba(18, 30, 49, 0.08);
+}
+
+[data-theme="dark"] {
+  --bg-viewport: #090d14;
+  --bg-stage: #101620;
+  --bg-stage-accent: #162030;
+  --bg-card: #182130;
+  --bg-card-subtle: #1f2a3d;
+  --bg-card-active: #1f3352;
+  --bg-note: #463d1e;
+  --bg-note-tape: rgba(235, 207, 108, 0.35);
+  --bg-dock: #161f2d;
+  --bg-dock-btn: #1f2b3e;
+  --bg-dock-btn-hover: #273751;
+  --bg-pill: #233046;
+  --bg-next: #1d2f4b;
+
+  --text-primary: #eef3fa;
+  --text-secondary: #a8b7cc;
+  --text-muted: #7688a3;
+  --text-note: #f7eab6;
+
+  --border-soft: rgba(238, 243, 250, 0.08);
+  --border-note: rgba(247, 234, 182, 0.22);
+
+  --accent-blue: #6aa2ff;
+  --accent-blue-soft: rgba(106, 162, 255, 0.18);
+  --accent-green: #45c794;
+  --accent-green-soft: rgba(69, 199, 148, 0.18);
+  --accent-amber: #f0a452;
+  --accent-amber-soft: rgba(240, 164, 82, 0.20);
+  --accent-rose: #f07693;
+  --accent-rose-soft: rgba(240, 118, 147, 0.18);
+  --accent-violet: #a292f2;
+  --accent-violet-soft: rgba(162, 146, 242, 0.20);
+
+  --ring-track: #26344b;
+
+  --shadow-card: 0 12px 30px rgba(0, 0, 0, 0.36);
+  --shadow-photo: 0 18px 40px rgba(0, 0, 0, 0.5);
+  --shadow-note: 0 14px 28px rgba(0, 0, 0, 0.42);
+  --shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.42);
+}

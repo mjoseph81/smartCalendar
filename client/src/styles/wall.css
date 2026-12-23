@@ -1,0 +1,280 @@
+/* ============================================================
+   THE JOSEPH HOUSE — Wall Shell & Layout (1920×1080)
+   No-scroll locked layout with exact pixel coordinates.
+   ============================================================ */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg-viewport);
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+}
+
+.wall-viewport {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-viewport);
+  position: relative;
+  overflow: hidden;
+}
+
+.wall-stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  flex: 0 0 1920px;
+  overflow: hidden;
+  background: var(--bg-stage);
+  box-shadow: var(--shadow-dock);
+  border-radius: 12px;
+  transform-origin: center center;
+  transform: scale(0.7);
+}
+
+/* Header (44, 26 | 1832 × 104) */
+.wall-header {
+  position: absolute;
+  left: 44px;
+  top: 26px;
+  width: 1832px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.wall-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.wall-brand-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, var(--accent-blue), var(--accent-violet));
+  display: grid;
+  place-items: center;
+  color: var(--bg-card);
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.wall-brand-title {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--text-primary);
+}
+
+.wall-brand-sub {
+  font-size: 19px;
+  color: var(--text-muted);
+  font-weight: 500;
+  margin-top: 3px;
+}
+
+.wall-header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 104px;
+}
+
+.wall-header-pill-btn {
+  height: 76px;
+  min-width: 76px;
+  padding: 0 22px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+}
+
+.wall-header-pill-btn.icon-only {
+  width: 76px;
+  padding: 0;
+}
+
+.wall-weather-chip {
+  width: 340px;
+  height: 104px;
+  padding: 0 24px;
+  border-radius: var(--radius-xl);
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+.wall-clock-block {
+  text-align: right;
+  min-width: 245px;
+}
+
+.wall-clock-time {
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.wall-clock-date {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-top: 6px;
+}
+
+/* Base Card Styling */
+.wall-card {
+  position: absolute;
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* Today Card (44, 152 | 700 × 688) */
+.wall-card-today {
+  left: 44px;
+  top: 152px;
+  width: 700px;
+  height: 688px;
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Tasks Card (772, 152 | 540 × 688) */
+.wall-card-tasks {
+  left: 772px;
+  top: 152px;
+  width: 540px;
+  height: 688px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Note Slip (1342, 182 | 228 × 270 | rotate -2.4deg) */
+.wall-note-slip {
+  position: absolute;
+  left: 1342px;
+  top: 182px;
+  width: 228px;
+  height: 270px;
+  padding: 24px 20px 18px;
+  background: var(--bg-note);
+  border: 1px solid var(--border-note);
+  border-radius: 12px;
+  box-shadow: var(--shadow-note);
+  transform: rotate(-2.4deg);
+  color: var(--text-note);
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+
+/* Photo Card / Immich (1584, 156 | 292 × 376 | rotate 1.6deg) */
+.wall-photo-card {
+  position: absolute;
+  left: 1584px;
+  top: 156px;
+  width: 292px;
+  height: 376px;
+  padding: 12px 12px 46px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 18px;
+  box-shadow: var(--shadow-photo);
+  transform: rotate(1.6deg);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Bible Verse Card (1340, 560 | 536 × 280) */
+.wall-card-verse {
+  left: 1340px;
+  top: 560px;
+  width: 536px;
+  height: 280px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--bg-card);
+}
+
+/* Centered 3-Button Dock (44, 868 | 1832 × 172) */
+.wall-dock {
+  position: absolute;
+  left: 44px;
+  top: 868px;
+  width: 1832px;
+  height: 172px;
+  background: var(--bg-dock);
+  border: 1px solid var(--border-soft);
+  border-radius: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  padding: 0 40px;
+  box-shadow: var(--shadow-dock);
+}
+
+.wall-dock-btn {
+  width: 380px;
+  height: 118px;
+  border-radius: 26px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-dock-btn);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  cursor: pointer;
+  font-size: 26px;
+  font-weight: 700;
+  box-shadow: var(--shadow-card);
+}
+
+.wall-dock-btn.primary {
+  background: var(--accent-blue-soft);
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+}
+
+.wall-dock-btn:hover {
+  background: var(--bg-dock-btn-hover);
+}
