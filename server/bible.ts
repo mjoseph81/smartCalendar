@@ -10,14 +10,21 @@ let cachedVerse = {
 export async function handleGetBibleVerse(req: Request): Promise<Response> {
   // Get configured bible-verse-api base URL from settings
   const row = db.query("SELECT value FROM settings WHERE key = 'bible_verse_api_url'").get() as { value: string } | undefined;
-  const baseUrl = row?.value || process.env.BIBLE_VERSE_API_URL || "https://bible-verse-api.local";
+  const dbUrl = row?.value?.trim();
+  const baseUrl =
+    dbUrl && dbUrl !== "https://bible-verse-api.local"
+      ? dbUrl
+      : process.env.BIBLE_VERSE_API_URL || "http://bible-verse-api:8000";
+
+  const cleanBase = baseUrl.replace(/\/$/, "");
+  const endpoint = cleanBase.endsWith("/api/verse") ? cleanBase : `${cleanBase}/api/verse`;
 
   try {
     // Attempt fetch from bible-verse-api service with a timeout
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
 
-    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/verse`, {
+    const res = await fetch(endpoint, {
       signal: controller.signal,
       headers: { Accept: "application/json" }
     });

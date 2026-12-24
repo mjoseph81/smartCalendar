@@ -2,8 +2,9 @@ import { db } from "./db";
 import { validateAdminSession, handleAdminLogin, handleGetSettings, handleUpdateSettings } from "./auth";
 import { handleGetBibleVerse } from "./bible";
 import { handleGetImmichPhotos } from "./immich";
+import { handleGetWeather } from "./weather";
 import { handleGetNotes, handleCreateNote, handleUpdateNote, handleDeleteNote } from "./notes";
-import { handleGetTasksBoard, handleToggleTask, handleCreateTask, handleDeleteTask } from "./tasks";
+import { handleGetTasksBoard, handleToggleTask, handleCreateTask, handleDeleteTask, handleCreateTaskOwner, handleUpdateTaskOwner, handleDeleteTaskOwner } from "./tasks";
 import { handleGetCalendarEvents, handleCreateCalendarEvent, handleUpdateCalendarEvent, handleDeleteCalendarEvent, syncGoogleCalendars } from "./calendar";
 
 const server = Bun.serve({
@@ -26,6 +27,10 @@ const server = Bun.serve({
 
     if (url.pathname === "/api/immich/photos" && req.method === "GET") {
       return handleGetImmichPhotos(req);
+    }
+
+    if (url.pathname === "/api/weather" && req.method === "GET") {
+      return handleGetWeather(req);
     }
 
     // Notes API endpoints
@@ -90,6 +95,27 @@ const server = Bun.serve({
     const taskMatch = url.pathname.match(/^\/api\/tasks\/(\d+)$/);
     if (taskMatch && req.method === "DELETE") {
       return handleDeleteTask(req, parseInt(taskMatch[1], 10));
+    }
+
+    if (url.pathname === "/api/tasks/owners" && req.method === "POST") {
+      if (!validateAdminSession(req)) {
+        return Response.json({ error: "Unauthorized. Admin PIN required." }, { status: 401 });
+      }
+      return handleCreateTaskOwner(req);
+    }
+
+    const ownerMatch = url.pathname.match(/^\/api\/tasks\/owners\/(\d+)$/);
+    if (ownerMatch) {
+      if (!validateAdminSession(req)) {
+        return Response.json({ error: "Unauthorized. Admin PIN required." }, { status: 401 });
+      }
+      const ownerId = parseInt(ownerMatch[1], 10);
+      if (req.method === "PUT") {
+        return handleUpdateTaskOwner(req, ownerId);
+      }
+      if (req.method === "DELETE") {
+        return handleDeleteTaskOwner(req, ownerId);
+      }
     }
 
     if (url.pathname === "/api/settings") {

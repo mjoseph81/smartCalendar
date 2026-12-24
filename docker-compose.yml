@@ -9,5 +9,13 @@ services:
     env_file: .env
     environment:
       - PORT=3001
+      - BIBLE_VERSE_API_URL=http://bible-verse-api:8000
+    networks:
+      - default
+      - bible-verse-api_default
     restart: unless-stopped
+
+networks:
+  bible-verse-api_default:
+    external: true
 

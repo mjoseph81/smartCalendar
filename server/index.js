@@ -1,12 +1,13 @@
 import { validateAdminSession, handleAdminLogin, handleGetSettings, handleUpdateSettings } from "./auth";
 import { handleGetBibleVerse } from "./bible";
 import { handleGetImmichPhotos } from "./immich";
+import { handleGetWeather } from "./weather";
 import { handleGetNotes, handleCreateNote, handleUpdateNote, handleDeleteNote } from "./notes";
 import { handleGetTasksBoard, handleToggleTask, handleCreateTask, handleDeleteTask } from "./tasks";
-import { handleGetCalendarEvents, handleCreateCalendarEvent, handleUpdateCalendarEvent, handleDeleteCalendarEvent } from "./calendar";
+import { handleGetCalendarEvents, handleCreateCalendarEvent, handleUpdateCalendarEvent, handleDeleteCalendarEvent, syncGoogleCalendars } from "./calendar";
 const server = Bun.serve({
     port: 3001,
-    fetch(req) {
+    async fetch(req) {
         const url = new URL(req.url);
         const clientIp = req.headers.get("x-forwarded-for") || "127.0.0.1";
         if (url.pathname === "/api/health") {
@@ -20,6 +21,9 @@ const server = Bun.serve({
         }
         if (url.pathname === "/api/immich/photos" && req.method === "GET") {
             return handleGetImmichPhotos(req);
+        }
+        if (url.pathname === "/api/weather" && req.method === "GET") {
+            return handleGetWeather(req);
         }
         // Notes API endpoints
         if (url.pathname === "/api/notes") {
@@ -46,14 +50,18 @@ const server = Bun.serve({
                 return handleGetCalendarEvents(req);
             }
             if (req.method === "POST") {
-                return handleCreateCalendarEvent(req);
+                return await handleCreateCalendarEvent(req);
             }
+        }
+        if (url.pathname === "/api/calendar/sync" && req.method === "POST") {
+            const result = await syncGoogleCalendars();
+            return Response.json(result);
         }
         const calMatch = url.pathname.match(/^\/api\/calendar\/events\/(\d+)$/);
         if (calMatch) {
             const eventId = parseInt(calMatch[1], 10);
             if (req.method === "PUT") {
-                return handleUpdateCalendarEvent(req, eventId);
+                return await handleUpdateCalendarEvent(req, eventId);
             }
             if (req.method === "DELETE") {
                 return handleDeleteCalendarEvent(req, eventId);
@@ -86,7 +94,25 @@ const server = Bun.serve({
                 return handleUpdateSettings(req);
             }
         }
+        // Serve static frontend build
+        const filePath = url.pathname === "/" ? "./client/dist/index.html" : `./client/dist${url.pathname}`;
+        const file = Bun.file(filePath);
+        if (await file.exists()) {
+            return new Response(file);
+        }
+        // SPA fallback to index.html
+        const indexFile = Bun.file("./client/dist/index.html");
+        if (await indexFile.exists()) {
+            return new Response(indexFile);
+        }
         return new Response("Not Found", { status: 404 });
     },
 });
+// Run sync on startup (gracefully catching errors) and every 15 minutes
+setTimeout(() => {
+    syncGoogleCalendars().catch(() => { });
+}, 5000);
+setInterval(() => {
+    syncGoogleCalendars().catch(() => { });
+}, 15 * 60 * 1000);
 console.log(`Server running at http://localhost:${server.port}`);

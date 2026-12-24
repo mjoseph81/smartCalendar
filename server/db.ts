@@ -83,8 +83,11 @@ if (settingsCount.count === 0) {
     dimming_start: "21:00",
     dimming_end: "06:00",
     dimming_enabled: "true",
-    bible_verse_api_url: "https://bible-verse-api.local",
+    bible_verse_api_url: "http://bible-verse-api:8000",
     weather_location: "Local",
+    weather_lat: "40.7128",
+    weather_lon: "-74.0060",
+    weather_units: "fahrenheit",
   };
   const insert = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)");
   for (const [k, v] of Object.entries(defaults)) {
@@ -98,6 +101,10 @@ if (settingsCount.count === 0) {
     dimming_start: "21:00",
     dimming_end: "06:00",
     dimming_enabled: "true",
+    weather_location: "Local",
+    weather_lat: "40.7128",
+    weather_lon: "-74.0060",
+    weather_units: "fahrenheit",
   };
   const upsert = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
   for (const [k, v] of Object.entries(defaults)) {

@@ -1,6 +1,12 @@
 import { Database } from "bun:sqlite";
 import crypto from "node:crypto";
-export const db = new Database("smart_calendar.db", { create: true });
+import fs from "node:fs";
+import path from "node:path";
+const dataDir = path.resolve(import.meta.dir, "../data");
+if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true });
+}
+export const db = new Database(path.join(dataDir, "smart_calendar.db"), { create: true });
 db.run("PRAGMA journal_mode = WAL;");
 // Initialize Settings, Auth, Notes, and Tasks tables
 db.run(`
@@ -69,6 +75,9 @@ if (settingsCount.count === 0) {
         dimming_enabled: "true",
         bible_verse_api_url: "https://bible-verse-api.local",
         weather_location: "Local",
+        weather_lat: "40.7128",
+        weather_lon: "-74.0060",
+        weather_units: "fahrenheit",
     };
     const insert = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)");
     for (const [k, v] of Object.entries(defaults)) {
@@ -83,6 +92,10 @@ else {
         dimming_start: "21:00",
         dimming_end: "06:00",
         dimming_enabled: "true",
+        weather_location: "Local",
+        weather_lat: "40.7128",
+        weather_lon: "-74.0060",
+        weather_units: "fahrenheit",
     };
     const upsert = db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)");
     for (const [k, v] of Object.entries(defaults)) {
